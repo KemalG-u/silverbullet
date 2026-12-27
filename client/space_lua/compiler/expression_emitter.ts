@@ -646,12 +646,19 @@ export abstract class ExpressionEmitter {
     scope: Scope,
     fs: FnState,
   ): string {
+    // Only a call/`...` that is the last field of the constructor spreads all
+    // its values; in any other position it is cut to its first value
+    const last = e.fields.length - 1;
     // Leading single-value positional fields become the array part as one
     // exact-size JS array (growing one by one would allocate 17 slots)
     let lead = 0;
     while (lead < e.fields.length) {
       const f = e.fields[lead];
-      if (f.type !== "ExpressionField" || isMultiCapable(f.value)) break;
+      if (
+        f.type !== "ExpressionField" ||
+        (lead === last && isMultiCapable(f.value))
+      )
+        break;
       lead++;
     }
     const init =
@@ -664,11 +671,9 @@ export abstract class ExpressionEmitter {
     if (lead === e.fields.length) return init;
     const t = this.temp(fs);
     const parts: string[] = [`${t}=${init}`];
-    // Array indices are static until a call/`...` field spreads (the
-    // interpreter spreads multi-results from *any* position).
+    // Array indices are static: only the last field can spread
     let staticIdx = lead + 1;
-    let dyn: string | undefined;
-    for (const f of e.fields.slice(lead)) {
+    for (const [i, f] of e.fields.slice(lead).entries()) {
       switch (f.type) {
         case "PropField":
           // A new table has no metatable and the key is a string: the
@@ -683,17 +688,9 @@ export abstract class ExpressionEmitter {
           );
           break;
         case "ExpressionField":
-          if (isMultiCapable(f.value)) {
-            if (!dyn) {
-              dyn = this.temp(fs);
-              parts.push(`${dyn}=${staticIdx}`);
-            }
+          if (lead + i === last && isMultiCapable(f.value)) {
             parts.push(
-              `${dyn}=rt.tappend(${t},${dyn},${this.exRaw(f.value, scope, fs)})`,
-            );
-          } else if (dyn) {
-            parts.push(
-              `${t}.rawSetArrayIndex(${dyn}++,${this.ex(f.value, scope, fs)})`,
+              `rt.tappend(${t},${staticIdx},${this.exRaw(f.value, scope, fs)})`,
             );
           } else {
             parts.push(
