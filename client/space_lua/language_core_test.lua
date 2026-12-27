@@ -70,6 +70,35 @@ assert(addAll(1, 2, 3) == 6)
 assertEqual(addAll(multi_return()), 3)
 assertEqual(#{ multi_return() }, 2)
 
+-- Only the last positional field of a table constructor expands to all
+-- values; a call in any other position is truncated to its first value
+assertEqual(#{ multi_return(), 10 }, 2, "table constructor case 1")
+assertEqual(#{ 10, multi_return(), 20 }, 3, "table constructor case 2")
+assertEqual(#{ ("a b"):gsub(" ", "_"), "next" }, 2, "table constructor case 3")
+assertEqual(#{ ("a b"):gsub(" ", "_") }, 2, "table constructor case 4")
+assertEqual(#{ (function() return 1, 2 end)(), 10 }, 2, "table constructor case 5")
+do
+  local t = { multi_return(), 10 }
+  assertEqual(t[1], 1, "table constructor case 6")
+  assertEqual(t[2], 10, "table constructor case 7")
+  assertEqual(t[3], nil, "table constructor case 8")
+  local u = { 10, multi_return() }
+  assertEqual(#u, 3, "table constructor case 9")
+  assertEqual(u[3], 2, "table constructor case 10")
+  local function va(...)
+    return { ..., "x" }, { "x", ... }
+  end
+  local a, b = va(1, 2, 3)
+  assertEqual(#a, 2, "table constructor case 11")
+  assertEqual(a[1], 1, "table constructor case 12")
+  assertEqual(a[2], "x", "table constructor case 13")
+  assertEqual(#b, 4, "table constructor case 14")
+  local function none() end
+  local v = { none(), 10 }
+  assertEqual(v[1], nil, "table constructor case 15")
+  assertEqual(v[2], 10, "table constructor case 16")
+end
+
 local a, b, c = 0, multi_return()
 assert(a == 0 and b == 1 and c == 2)
 
